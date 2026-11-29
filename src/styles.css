@@ -320,9 +320,9 @@ body,
   }
 }
 
-/* ---- Screen effects toggle ---- */
+/* ---- Corner toggles: screen effects, and color by velocity ---- */
 
-.effects-toggle {
+.hud-toggle {
   position: absolute;
   top: var(--inset);
   right: var(--inset);
@@ -337,15 +337,19 @@ body,
   cursor: pointer;
 }
 
-.effects-toggle:hover {
+.hud-toggle:hover {
   background: var(--hud-faint);
 }
 
-.effects-toggle[aria-pressed="false"] {
+.hud-toggle[aria-pressed="false"] {
   color: var(--hud-dim);
 }
 
-.effects-toggle:focus-visible {
+.color-toggle {
+  right: calc(var(--inset) + 48px);
+}
+
+.hud-toggle:focus-visible {
   outline: 1px solid var(--hud);
   outline-offset: -4px;
 }
@@ -518,6 +522,106 @@ body,
 }
 
 /* Where the panel would run into the player, it sits above it instead. */
+/* ---- Legend: velocity bar or group swatches ---- */
+
+.legend {
+  position: absolute;
+  top: var(--inset);
+  left: var(--inset);
+  width: 240px;
+  max-width: calc(100% - var(--inset) * 2 - 96px);
+  padding: 10px 14px 12px;
+  border: 1px solid var(--hud-dim);
+  background:
+    repeating-linear-gradient(0deg, rgb(232 242 250 / 4%) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, rgb(232 242 250 / 7%), transparent 55%),
+    var(--hud-panel);
+  box-shadow: 0 0 10px rgb(232 242 250 / 18%);
+  color: var(--hud);
+  font-family: var(--hud-font);
+  user-select: none;
+}
+
+.legend-title {
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.legend-bar {
+  height: 8px;
+  margin-top: 10px;
+}
+
+.legend-ticks {
+  position: relative;
+  height: 18px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.legend-tick {
+  position: absolute;
+  top: 7px;
+  left: var(--at);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  opacity: 0.8;
+}
+
+.legend-tick.is-first {
+  transform: none;
+}
+
+.legend-tick.is-last {
+  transform: translateX(-100%);
+}
+
+/* A short mark up to the bar at each tick's speed. */
+.legend-tick::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  width: 1px;
+  height: 4px;
+  background: var(--hud-dim);
+}
+
+.legend-tick.is-first::before {
+  left: 0;
+}
+
+.legend-tick.is-last::before {
+  left: calc(100% - 1px);
+}
+
+.legend-groups {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.legend-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+}
+
+.legend-swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+}
+
+.legend-label {
+  white-space: nowrap;
+  opacity: 0.8;
+}
+
 @media (max-width: 1100px) {
   .filters {
     bottom: calc(var(--inset) + 72px);
