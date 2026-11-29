@@ -1,4 +1,5 @@
 import { MAX_PIXEL_RATIO } from "./renderer";
+import { legendStops } from "./velocity";
 
 /** Where a painted panel sits, in CSS pixels from the plot's top left. */
 export interface OverlayRect {
@@ -347,5 +348,31 @@ export function paintFilters(kit: PaintKit) {
       ctx.restore();
       if (input.matches(":focus-visible")) focusRing(new DOMRect(x - thumb / 2, y - thumb / 2, thumb, thumb), 2);
     }
+  });
+}
+
+/** The legend: its title, then the velocity bar and ticks or the group swatches. */
+export function paintLegend(kit: PaintKit) {
+  const { ctx, root, dim, each, text, panel } = kit;
+  panel(root.getBoundingClientRect());
+  each(".legend-title", (element, r) => text(element, r, false));
+  each(".legend-swatch", (element, r) => {
+    ctx.fillStyle = getComputedStyle(element).backgroundColor;
+    ctx.fillRect(r.left, r.top, r.width, r.height);
+  });
+  each(".legend-label", (element, r) => text(element, r, false));
+  const bar = root.querySelector<HTMLElement>(".legend-bar")?.getBoundingClientRect();
+  if (!bar) return;
+  const gradient = ctx.createLinearGradient(bar.left, 0, bar.right, 0);
+  for (const { offset, color } of legendStops()) gradient.addColorStop(offset, color);
+  ctx.fillStyle = gradient;
+  ctx.fillRect(bar.left, bar.top, bar.width, bar.height);
+  each(".legend-tick", (element, r) => {
+    // The mark sits at the tick's speed along the bar, a pixel wide, kept inside it.
+    const share = Number(element.dataset.share);
+    const x = Math.min(bar.left + share * bar.width, bar.right - 1);
+    ctx.fillStyle = dim;
+    ctx.fillRect(x, bar.bottom, 1, 4);
+    text(element, r, false);
   });
 }

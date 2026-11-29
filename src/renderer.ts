@@ -1,5 +1,13 @@
 import { FLOATS_PER_ORBIT, type OrbitData } from "./data";
 import { DEFAULT_EFFECTS, effectAmount, type EffectSettings } from "./effects";
+import {
+  AU_PER_DAY_KMS,
+  BRIGHTNESS_CURVE,
+  SLOW_BRIGHTNESS,
+  TEMPERATURE_CURVE,
+  TEMPERATURE_RANGE_K,
+  VELOCITY_RANGE_KMS,
+} from "./velocity";
 import { PLANETS } from "./planets";
 
 /** The view: `x` and `y` are the plot position at the screen's center, `zoom` 1 shows the whole plot. */
@@ -98,6 +106,11 @@ export const PLOT_FILL = 0.96;
 // ---- Colors ------------------------------------------------------------------------
 // Body colors themselves are set in colors.ts. The GPU's color table holds up to this many.
 const MAX_COLORS = 32;
+
+/** How asteroids are colored: by family (colors.ts), or by their current speed. */
+export type ColorMode = "family" | "velocity";
+// Velocity coloring settings are in velocity.ts.
+
 // Points run through a ramp: black, a dark shade at this share of the hue, the hue
 // itself at half brightness, then tints this far toward white at the brightest.
 const DARK_SHADE = 0.5;
@@ -208,8 +221,9 @@ const LABEL_COLOR = "#e8f2fa";
 const LABEL_OPACITY = 0.85;
 
 // ---- UI overlays -------------------------------------------------------------------
-// How many painted UI panels can be drawn into the display (the player, the filters).
-export const OVERLAY_COUNT = 2;
+// How many painted UI panels can be drawn into the display (the player, the filters,
+// the speed legend).
+export const OVERLAY_COUNT = 3;
 
 // ---- Screen effects ----------------------------------------------------------------
 // Each effect's strength (0 to 1) comes from the effects menu; these set what full
@@ -277,6 +291,8 @@ uniform float u_maxSize;
 // Multiplies every size in a draw: 1 for asteroids, a boost for the planets and Sun.
 uniform float u_sizeScale;
 uniform vec3 u_colors[${MAX_COLORS}];
+// When u_useVelocity is 1, bodies are colored by their speed instead of the table.
+uniform float u_useVelocity;
 // When u_useChannels is 1, every body writes u_channels instead of its color.
 uniform float u_useChannels;
 uniform vec4 u_channels;
@@ -297,17 +313,27 @@ const float TAU = 6.28318530718;
 const float PI = 3.14159265359;
 const float INV_LOG_EDGE = ${(1 / Math.log(1 + SCALE_EDGE_AU / SCALE_R0_AU)).toFixed(8)};
 const float R0 = ${SCALE_R0_AU.toFixed(4)};
-// Heliocentric position at day t, flattened onto the ecliptic and put on the log scale.
-vec2 plotPosition(float t) {
-  float a = a_orbit.x;
+// Eccentric anomaly at day t, solving Kepler's equation.
+float eccentricAnomaly(float t) {
   float e = a_orbit.y;
   float M = mod(a_orbit.z + a_orbit.w * (t - a_extra.x), TAU);
   float E = e < 0.8 ? M + e * sin(M) : PI;
   for (int step = 0; step < 12; step += 1) {
     E -= (E - e * sin(E) - M) / (1.0 - e * cos(E));
   }
+  return E;
+}
+// Heliocentric position at day t in AU, flattened onto the ecliptic.
+vec2 heliocentric(float t) {
+  float a = a_orbit.x;
+  float e = a_orbit.y;
+  float E = eccentricAnomaly(t);
   vec2 orbital = vec2(a * (cos(E) - e), a * sqrt(1.0 - e * e) * sin(E));
-  vec2 position = orbital.x * a_frame.xy + orbital.y * a_frame.zw;
+  return orbital.x * a_frame.xy + orbital.y * a_frame.zw;
+}
+// Heliocentric position at day t, put on the plot's log scale.
+vec2 plotPosition(float t) {
+  vec2 position = heliocentric(t);
   float r = max(length(position), 1e-6);
   return position * (log(1.0 + r / R0) * INV_LOG_EDGE / r);
 }
@@ -316,10 +342,50 @@ float pointSize() {
   float size = u_pointSize + u_decadeSize * max(a_extra.y - ${Math.log10(MIN_DIAMETER_KM).toFixed(5)}, 0.0);
   return min(size * u_sizeScale, u_maxSize);
 }
+// Speed in km/s at day t, from vis-viva: v^2 = GM (2/r - 1/a), with GM = n^2 a^3.
+float speedAt(float t) {
+  float a = a_orbit.x;
+  float n = a_orbit.w;
+  // The true distance from the Sun (not the flattened one), kept off zero.
+  float r = max(a * (1.0 - a_orbit.y * cos(eccentricAnomaly(t))), 1e-4);
+  return n * sqrt(max(a * a * a * 2.0 / r - a * a, 0.0)) * ${AU_PER_DAY_KMS.toFixed(4)};
+}
+// The color of a blackbody at some temperature, brightest channel at 1. After Tanner
+// Helland's fit to blackbody data.
+vec3 blackbody(float kelvin) {
+  float t = kelvin / 100.0;
+  vec3 rgb;
+  if (t <= 66.0) {
+    rgb.r = 255.0;
+    rgb.g = 99.4708025861 * log(t) - 161.1195681661;
+    rgb.b = t <= 19.0 ? 0.0 : 138.5177312231 * log(t - 10.0) - 305.0447927307;
+  } else {
+    rgb.r = 329.698727446 * pow(t - 60.0, -0.1332047592);
+    rgb.g = 288.1221695283 * pow(t - 60.0, -0.0755148492);
+    rgb.b = 255.0;
+  }
+  rgb = clamp(rgb / 255.0, 0.0, 1.0);
+  return rgb / max(max(rgb.r, rgb.g), rgb.b);
+}
+// A body's current speed as a blackbody color and brightness: fast bodies burn bright
+// blue-white, slow ones glow a dull red.
+vec4 velocityChannels() {
+  float speed = speedAt(u_time);
+  float share = clamp(
+    log(speed / ${VELOCITY_RANGE_KMS[0].toFixed(3)}) / ${Math.log(VELOCITY_RANGE_KMS[1] / VELOCITY_RANGE_KMS[0]).toFixed(6)},
+    0.0,
+    1.0
+  );
+  float kelvin = ${TEMPERATURE_RANGE_K[0].toFixed(1)}
+    * exp(pow(share, ${TEMPERATURE_CURVE.toFixed(3)}) * ${Math.log(TEMPERATURE_RANGE_K[1] / TEMPERATURE_RANGE_K[0]).toFixed(6)});
+  float brightness = mix(${SLOW_BRIGHTNESS.toFixed(3)}, 1.0, pow(share, ${BRIGHTNESS_CURVE.toFixed(3)}));
+  return vec4(blackbody(kelvin) * brightness, brightness);
+}
 // Brightness times color in rgb, and brightness alone in alpha, so overlapping bodies
 // add up to a mix of their colors weighted by brightness.
 vec4 channels() {
   if (u_useChannels > 0.5) return u_channels;
+  if (u_useVelocity > 0.5) return velocityChannels();
   int index = clamp(int(a_extra.z + 0.5), 0, ${MAX_COLORS - 1});
   return vec4(u_colors[index], 1.0);
 }`;
@@ -881,6 +947,7 @@ const ORBIT_UNIFORMS = [
   "u_filterA",
   "u_filterLogDiameter",
   "u_filterE",
+  "u_useVelocity",
 ];
 
 /**
@@ -906,6 +973,7 @@ export class OrbitRenderer {
   // alone can redraw from the stored scene.
   private sceneDirty = true;
   private filter: OrbitFilter = NO_FILTER;
+  private colorMode: ColorMode = "family";
   private atlas: LabelAtlas | null = null;
   private overlays: ({ source: HTMLCanvasElement; rect: { x: number; y: number; width: number; height: number } } | null)[] =
     Array.from({ length: OVERLAY_COUNT }, () => null);
@@ -1019,6 +1087,13 @@ export class OrbitRenderer {
   /** Shows only the asteroids within the filter's ranges. */
   setFilter(filter: OrbitFilter) {
     this.filter = filter;
+    this.sceneDirty = true;
+    this.requestDraw();
+  }
+
+  /** Colors the asteroids by family or by speed. Planets keep their colors. */
+  setColorMode(mode: ColorMode) {
+    this.colorMode = mode;
     this.sceneDirty = true;
     this.requestDraw();
   }
@@ -1236,7 +1311,7 @@ export class OrbitRenderer {
     weight: number,
     sizeScale: number,
     channels: number[] | null,
-    filtered: boolean,
+    isAsteroids: boolean,
   ) {
     const { gl, pixelRatio } = this;
     const { scaleX, scaleY, offsetX, offsetY } = this.projection();
@@ -1256,7 +1331,9 @@ export class OrbitRenderer {
     gl.uniform4f(uniforms.u_channels!, r!, g!, b!, a!);
     gl.uniform1f(uniforms.u_weight!, weight);
     const { filter } = this;
-    gl.uniform1f(uniforms.u_useFilter!, filtered ? 1 : 0);
+    // Filters and velocity coloring only apply to the asteroids.
+    gl.uniform1f(uniforms.u_useFilter!, isAsteroids ? 1 : 0);
+    gl.uniform1f(uniforms.u_useVelocity!, isAsteroids && this.colorMode === "velocity" ? 1 : 0);
     gl.uniform2f(uniforms.u_filterA!, filter.a[0], filter.a[1]);
     gl.uniform2f(uniforms.u_filterLogDiameter!, filter.logDiameter[0], filter.logDiameter[1]);
     gl.uniform2f(uniforms.u_filterE!, filter.e[0], filter.e[1]);
@@ -1274,7 +1351,6 @@ export class OrbitRenderer {
     const { gl, resources, pixelRatio } = this;
     if (!resources) return;
     const { points } = resources;
-    // Only the asteroids are filtered.
     this.setOrbitUniforms(points, weight, sizeScale, channels, vao === resources.asteroidPoints);
     const growth = zoomGrowth(this.camera.zoom);
     gl.uniform1f(points.uniforms.u_lightSize!, Math.max(0.5, LIGHT_BASE_SIZE * growth * pixelRatio));

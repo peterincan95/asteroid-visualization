@@ -43,6 +43,17 @@ export const FAMILY_COLORS: Record<string, string> = {
   Other: GROUP_COLORS.outer,
 };
 
+/** The legend's color groups, in order from the Sun outward, as family coloring shows them. */
+export const LEGEND_GROUPS = [
+  { id: "inner", color: GROUP_COLORS.inner },
+  { id: "mainBelt", color: GROUP_COLORS.mainBelt },
+  { id: "hilda", color: FAMILY_COLORS.Hilda! },
+  { id: "trojan", color: FAMILY_COLORS.Trojan! },
+  { id: "outer", color: GROUP_COLORS.outer },
+] as const;
+
+export type LegendGroupId = (typeof LEGEND_GROUPS)[number]["id"];
+
 export const PLANET_COLORS: Record<string, string> = {
   Mercury: GROUP_COLORS.planet,
   Venus: GROUP_COLORS.planet,

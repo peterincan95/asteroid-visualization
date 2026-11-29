@@ -1,3 +1,4 @@
+import type { LegendGroupId } from "./colors";
 import type { FilterId } from "./filters";
 import type { SpeedUnit } from "./time";
 
@@ -31,6 +32,7 @@ export const COPY = {
   } satisfies Record<SpeedUnit, [string, string]>,
   perSecond: "/s",
   effectsToggle: "Screen Effects",
+  colorToggle: "Color by Velocity",
   filters: {
     title: "Filters",
     reset: "Reset",
@@ -38,5 +40,21 @@ export const COPY = {
     maximum: "maximum",
     names: { a: "Semimajor Axis", diameter: "Diameter", e: "Eccentricity" } satisfies Record<FilterId, string>,
     units: { a: "AU", diameter: "km", e: "" } satisfies Record<FilterId, string>,
+  },
+  legend: {
+    velocity: {
+      title: "Orbital Velocity",
+      unit: "km/s",
+    },
+    groups: {
+      title: "Asteroid Groups",
+      names: {
+        inner: "Inner Solar System",
+        mainBelt: "Main Belt",
+        hilda: "Hildas",
+        trojan: "Jupiter Trojans",
+        outer: "Outer Solar System",
+      } satisfies Record<LegendGroupId, string>,
+    },
   },
 };

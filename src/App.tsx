@@ -2,9 +2,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { COPY } from "./copy";
 import { loadOrbits, type OrbitData } from "./data";
 import { DEFAULT_EFFECTS, loadEffectsOn, NO_EFFECTS, saveEffectsOn } from "./effects";
-import { HudPainter, isPlayerAnimated, paintFilters, paintPlayer } from "./hudPainter";
+import { HudPainter, isPlayerAnimated, paintFilters, paintLegend, paintPlayer } from "./hudPainter";
+import { Legend } from "./Legend";
 import { FilterPanel } from "./FilterPanel";
 import { PanelPointer } from "./panelPointer";
+import { loadColorMode, saveColorMode } from "./colorMode";
 import { filterScales, FULL_POSITIONS, toOrbitFilter, type FilterPositions } from "./filters";
 import { PanZoom } from "./panZoom";
 import { colorTable } from "./colors";
@@ -37,6 +39,7 @@ function Visualization({ data }: { data: OrbitData }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const playerRef = useRef<HTMLDivElement>(null);
   const filtersRef = useRef<HTMLElement>(null);
+  const legendRef = useRef<HTMLElement>(null);
   const [isPainted, setIsPainted] = useState(false);
   const rendererRef = useRef<OrbitRenderer | null>(null);
   const daysRef = useRef(daysAt(new Date(), referenceJd));
@@ -45,6 +48,8 @@ function Visualization({ data }: { data: OrbitData }) {
   const [speedIndex, setSpeedIndex] = useState(DEFAULT_SPEED_INDEX);
   const [effectsOn, setEffectsOn] = useState(loadEffectsOn);
   const effectsOnRef = useRef(effectsOn);
+  const [colorMode, setColorMode] = useState(loadColorMode);
+  const colorModeRef = useRef(colorMode);
   const scales = useMemo(() => filterScales(data.orbits, data.count), [data]);
   const [filterPositions, setFilterPositions] = useState<FilterPositions>(FULL_POSITIONS);
   const filterRef = useRef(toOrbitFilter(filterPositions, scales));
@@ -67,6 +72,7 @@ function Visualization({ data }: { data: OrbitData }) {
     renderer.setTime(daysRef.current);
     renderer.setEffects(effectsOnRef.current ? DEFAULT_EFFECTS : NO_EFFECTS);
     renderer.setFilter(filterRef.current);
+    renderer.setColorMode(colorModeRef.current);
     const observer = new ResizeObserver(() => {
       const { width, height } = canvas.getBoundingClientRect();
       renderer.setLayout(width, height);
@@ -77,6 +83,7 @@ function Visualization({ data }: { data: OrbitData }) {
     const painters = [
       new HudPainter(playerRef.current!, canvas, paintPlayer, (source, rect) => renderer.setOverlay(0, source, rect), isPlayerAnimated),
       new HudPainter(filtersRef.current!, canvas, paintFilters, (source, rect) => renderer.setOverlay(1, source, rect)),
+      new HudPainter(legendRef.current!, canvas, paintLegend, (source, rect) => renderer.setOverlay(2, source, rect)),
     ];
     // Pointer input reaches the panels where they appear, through the curvature.
     const panelPointer = new PanelPointer(canvas, [playerRef.current!, filtersRef.current!], (x, y) =>
@@ -100,6 +107,13 @@ function Visualization({ data }: { data: OrbitData }) {
     rendererRef.current?.setEffects(effectsOn ? DEFAULT_EFFECTS : NO_EFFECTS);
     saveEffectsOn(effectsOn);
   }, [effectsOn]);
+
+  // How asteroids are colored, kept for the next visit.
+  useEffect(() => {
+    colorModeRef.current = colorMode;
+    rendererRef.current?.setColorMode(colorMode);
+    saveColorMode(colorMode);
+  }, [colorMode]);
 
   // Which asteroids are shown.
   useEffect(() => {
@@ -148,7 +162,7 @@ function Visualization({ data }: { data: OrbitData }) {
       {error && <div className="status">{error}</div>}
       <button
         type="button"
-        className="effects-toggle"
+        className="hud-toggle effects-toggle"
         aria-label={COPY.effectsToggle}
         aria-pressed={effectsOn}
         onClick={() => setEffectsOn((on) => !on)}
@@ -158,6 +172,27 @@ function Visualization({ data }: { data: OrbitData }) {
           <path d="M7.5 9.5h9M7.5 12.5h6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
         </svg>
       </button>
+      <button
+        type="button"
+        className="hud-toggle color-toggle"
+        aria-label={COPY.colorToggle}
+        aria-pressed={colorMode === "velocity"}
+        onClick={() => setColorMode((mode) => (mode === "velocity" ? "family" : "velocity"))}
+      >
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <path
+            d="M12 3.5a8.5 8.5 0 1 0 0 17c1.1 0 1.8-.8 1.8-1.7 0-.4-.2-.8-.5-1.1-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7h2c2.3 0 4-1.8 4-4 0-4.1-3.8-7.3-8.5-7.3z"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+            fill="none"
+          />
+          <circle cx="7.5" cy="12" r="1.3" fill="currentColor" />
+          <circle cx="9.5" cy="7.8" r="1.3" fill="currentColor" />
+          <circle cx="14.5" cy="7.8" r="1.3" fill="currentColor" />
+        </svg>
+      </button>
+      <Legend mode={colorMode} isPainted={isPainted} ref={legendRef} />
       <FilterPanel
         scales={scales}
         positions={filterPositions}
