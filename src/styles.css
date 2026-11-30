@@ -522,11 +522,28 @@ body,
 }
 
 /* Where the panel would run into the player, it sits above it instead. */
+/* ---- Object count, above the legend ---- */
+
+.object-count {
+  position: absolute;
+  top: var(--inset);
+  left: var(--inset);
+  display: flex;
+  gap: 0.6em;
+  color: var(--hud);
+  font-family: var(--hud-font);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  user-select: none;
+}
+
 /* ---- Legend: velocity bar or group swatches ---- */
 
 .legend {
   position: absolute;
-  top: var(--inset);
+  top: calc(var(--inset) + 28px);
   left: var(--inset);
   width: 240px;
   max-width: calc(100% - var(--inset) * 2 - 96px);
@@ -622,7 +639,103 @@ body,
   opacity: 0.8;
 }
 
+/* ---- Object info ---- */
+
+.info {
+  position: absolute;
+  right: var(--inset);
+  bottom: var(--inset);
+  width: 250px;
+  max-width: calc(100% - var(--inset) * 2);
+  padding: 10px 14px 12px;
+  border: 1px solid var(--hud-dim);
+  background:
+    repeating-linear-gradient(0deg, rgb(232 242 250 / 4%) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, rgb(232 242 250 / 7%), transparent 55%),
+    var(--hud-panel);
+  box-shadow: 0 0 10px rgb(232 242 250 / 18%);
+  color: var(--hud);
+  font-family: var(--hud-font);
+  user-select: none;
+}
+
+.info.is-empty {
+  display: none;
+}
+
+.info-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 20px;
+}
+
+.info-title {
+  margin: 0;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: inherit;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.info-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--hud-dim);
+  background: none;
+  color: var(--hud);
+  cursor: pointer;
+}
+
+.info-close:hover,
+.info-close[data-hover] {
+  background: var(--hud-faint);
+}
+
+.info-close:focus-visible {
+  outline: 1px solid var(--hud);
+  outline-offset: 2px;
+}
+
+.info-rows {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--hud-faint);
+}
+
+.info-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 11px;
+}
+
+.info-label {
+  white-space: nowrap;
+  opacity: 0.7;
+}
+
+.info-value {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 @media (max-width: 1100px) {
+  .info {
+    bottom: calc(var(--inset) + 72px);
+  }
+
   .filters {
     bottom: calc(var(--inset) + 72px);
   }

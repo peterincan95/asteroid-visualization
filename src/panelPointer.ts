@@ -76,6 +76,13 @@ export class PanelPointer {
     return { x: point.x + box.left, y: point.y + box.top };
   }
 
+  /** Whether a point on screen (client coordinates) shows one of the painted panels. */
+  isOver(clientX: number, clientY: number) {
+    const box = this.plot.getBoundingClientRect();
+    const point = this.toSource(clientX - box.left, clientY - box.top);
+    return this.panelAt({ x: point.x + box.left, y: point.y + box.top }) !== undefined;
+  }
+
   private panelAt(point: Point) {
     return this.panels.find((panel) => panel.classList.contains("is-painted") && contains(panel.getBoundingClientRect(), point));
   }
