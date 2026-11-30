@@ -376,3 +376,37 @@ export function paintLegend(kit: PaintKit) {
     text(element, r, false);
   });
 }
+
+/** The object info: name, a close button while pinned, then label and value rows. */
+export function paintInfo(kit: PaintKit) {
+  const { ctx, root, faint, each, text, icon, panel, focusRing } = kit;
+  if (root.classList.contains("is-empty")) return;
+  panel(root.getBoundingClientRect());
+  each(".info-title", (element, r) => text(element, r, true));
+  each(".info-close", (element, r) => {
+    if (element.matches(":hover, [data-hover]")) {
+      ctx.fillStyle = faint;
+      ctx.fillRect(r.left, r.top, r.width, r.height);
+    }
+    ctx.strokeStyle = getComputedStyle(element).borderTopColor;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(r.left + 0.5, r.top + 0.5, r.width - 1, r.height - 1);
+    const svg = element.querySelector("svg");
+    if (svg) icon(svg, false);
+    if (element.matches(":focus-visible")) focusRing(r, 2);
+  });
+  // The rule between the name and the rows.
+  each(".info-rows", (_, r) => {
+    ctx.fillStyle = faint;
+    ctx.fillRect(r.left, r.top, r.width, 1);
+  });
+  each(".info-label", (element, r) => text(element, r, false));
+  each(".info-value", (element, r) => text(element, r, false));
+}
+
+/** The object count: a glowing number and its label, with no panel behind them. */
+export function paintCount(kit: PaintKit) {
+  const { each, text } = kit;
+  each(".object-count-number", (element, r) => text(element, r, true));
+  each(".object-count-label", (element, r) => text(element, r, true));
+}

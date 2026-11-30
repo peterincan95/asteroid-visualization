@@ -220,10 +220,31 @@ const LABEL_UNDERLINE_TAIL = 2;
 const LABEL_COLOR = "#e8f2fa";
 const LABEL_OPACITY = 0.85;
 
+// ---- Picking and highlights -------------------------------------------------------------
+// A body counts as under the pointer within its radius plus PICK_SLOP, and never less than
+// PICK_MIN_RADIUS, in CSS pixels, so even the smallest points can be hovered.
+const PICK_SLOP = 4;
+const PICK_MIN_RADIUS = 8;
+// A circle around a hovered or picked body: gap from its edge and line width in CSS pixels,
+// segments around, and opacity for a hover (a picked body's circle is fully lit).
+const HIGHLIGHT_GAP = 5;
+const HIGHLIGHT_LINE_WIDTH = 1;
+const HIGHLIGHT_SEGMENTS = 64;
+const HOVER_OPACITY = 0.55;
+
+/** A body that can be hovered or picked: an asteroid, or a planet, by index. */
+export interface PickedObject {
+  kind: "asteroid" | "planet";
+  index: number;
+}
+
+export const sameObject = (a: PickedObject | null, b: PickedObject | null) =>
+  a === b || (a !== null && b !== null && a.kind === b.kind && a.index === b.index);
+
 // ---- UI overlays -------------------------------------------------------------------
 // How many painted UI panels can be drawn into the display (the player, the filters,
-// the speed legend).
-export const OVERLAY_COUNT = 3;
+// the legend, the object info, the object count).
+export const OVERLAY_COUNT = 5;
 
 // ---- Screen effects ----------------------------------------------------------------
 // Each effect's strength (0 to 1) comes from the effects menu; these set what full
@@ -975,6 +996,8 @@ export class OrbitRenderer {
   private filter: OrbitFilter = NO_FILTER;
   private colorMode: ColorMode = "family";
   private atlas: LabelAtlas | null = null;
+  private hovered: PickedObject | null = null;
+  private picked: PickedObject | null = null;
   private overlays: ({ source: HTMLCanvasElement; rect: { x: number; y: number; width: number; height: number } } | null)[] =
     Array.from({ length: OVERLAY_COUNT }, () => null);
 
@@ -1089,6 +1112,48 @@ export class OrbitRenderer {
     this.filter = filter;
     this.sceneDirty = true;
     this.requestDraw();
+  }
+
+  /** Marks a hovered and a picked body with circles that follow them. */
+  setHighlight(hovered: PickedObject | null, picked: PickedObject | null) {
+    if (sameObject(hovered, this.hovered) && sameObject(picked, this.picked)) return;
+    this.hovered = hovered;
+    this.picked = picked;
+    this.sceneDirty = true;
+    this.requestDraw();
+  }
+
+  /**
+   * The body shown at a point on screen (CSS pixels from the plot's top left), through the
+   * curvature: the nearest one, relative to its size, whose pick radius covers the point.
+   * Planets and the asteroids passing the filter count; the Sun doesn't.
+   */
+  pick(x: number, y: number): PickedObject | null {
+    const { width, height, pixelRatio } = this;
+    if (width === 0 || height === 0) return null;
+    const source = this.sourcePoint(x, y);
+    const { scaleX, scaleY, offsetX, offsetY } = this.projection();
+    const maxRadius = Math.max((this.maxPointSize - 1) / 2 / pixelRatio + PICK_SLOP, PICK_MIN_RADIUS);
+    let best: PickedObject | null = null;
+    let bestScore = Infinity;
+    const consider = (orbits: Float32Array, index: number, boost: number, kind: PickedObject["kind"]) => {
+      const [px, py] = plotPositionAt(orbits, index, this.time);
+      const dx = ((px * scaleX + offsetX + 1) / 2) * width - source.x;
+      const dy = (1 - (py * scaleY + offsetY + 1) / 2) * height - source.y;
+      if (Math.abs(dx) > maxRadius || Math.abs(dy) > maxRadius) return;
+      const radius = Math.max(this.bodySize(orbits, index, boost) / 2 / pixelRatio + PICK_SLOP, PICK_MIN_RADIUS);
+      const score = Math.hypot(dx, dy) / radius;
+      if (score <= 1 && score < bestScore) {
+        best = { kind, index };
+        bestScore = score;
+      }
+    };
+    for (let index = 0; index < PLANETS.length; index += 1) consider(this.bodies, index, PLANET_SIZE_BOOST, "planet");
+    const { orbits, count } = this.data;
+    for (let index = 0; index < count; index += 1) {
+      if (passesFilter(orbits, index, this.filter)) consider(orbits, index, 1, "asteroid");
+    }
+    return best;
   }
 
   /** Colors the asteroids by family or by speed. Planets keep their colors. */
@@ -1704,7 +1769,8 @@ export class OrbitRenderer {
     const { gl, pixelRatio } = this;
     const planetFade = smoothstep(LABEL_ZOOM[0]!, LABEL_ZOOM[1]!, this.camera.zoom);
     const asteroidFade = smoothstep(ASTEROID_LABEL_ZOOM[0]!, ASTEROID_LABEL_ZOOM[1]!, this.camera.zoom);
-    if (planetFade <= 0 && asteroidFade <= 0) return;
+    const highlights = [this.hovered, this.picked].filter((object) => object !== null);
+    if (planetFade <= 0 && asteroidFade <= 0 && highlights.length === 0) return;
     if (!this.atlas || this.atlas.pixelRatio !== pixelRatio) this.atlas = this.buildAtlas(resources.labelAtlas);
     const atlas = this.atlas;
     const { width, height } = this.canvas;
@@ -1808,6 +1874,29 @@ export class OrbitRenderer {
         [(entry.left + right) / atlas.width, (entry.baseline - top) / atlas.height],
       );
     }
+
+    // A circle around the hovered and picked bodies, the picked one fully lit: a ring of
+    // short quads, each running from the circle's inner edge to its outer edge.
+    for (const object of highlights) {
+      if (object === this.hovered && sameObject(object, this.picked)) continue;
+      alpha = object === this.picked ? 1 : HOVER_OPACITY;
+      const [orbits, boost] = object.kind === "planet" ? [this.bodies, PLANET_SIZE_BOOST] : [this.data.orbits, 1];
+      const [cx, cy] = toPixels(plotPositionAt(orbits, object.index, this.time));
+      const radius = this.bodySize(orbits, object.index, boost) / 2 + HIGHLIGHT_GAP * pixelRatio;
+      const half = (HIGHLIGHT_LINE_WIDTH * pixelRatio) / 2;
+      const at = (step: number, distance: number): [number, number] => {
+        const angle = (step / HIGHLIGHT_SEGMENTS) * Math.PI * 2;
+        return [cx + Math.cos(angle) * distance, cy + Math.sin(angle) * distance];
+      };
+      for (let step = 0; step < HIGHLIGHT_SEGMENTS; step += 1) {
+        const [inner0, inner1] = [at(step, radius - half), at(step + 1, radius - half)];
+        const [outer0, outer1] = [at(step, radius + half), at(step + 1, radius + half)];
+        const corner = (point: [number, number]) => [point[0], point[1], solid[0], solid[1], alpha];
+        vertices.push(...corner(inner0), ...corner(inner1), ...corner(outer1));
+        vertices.push(...corner(inner0), ...corner(outer1), ...corner(outer0));
+      }
+    }
+    if (vertices.length === 0) return;
 
     const { labels, labelVao, labelBuffer, labelAtlas } = resources;
     gl.bindFramebuffer(gl.FRAMEBUFFER, targets.scene.framebuffer);

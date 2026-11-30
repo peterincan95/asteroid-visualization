@@ -41,6 +41,21 @@ export const COPY = {
     names: { a: "Semimajor Axis", diameter: "Diameter", e: "Eccentricity" } satisfies Record<FilterId, string>,
     units: { a: "AU", diameter: "km", e: "" } satisfies Record<FilterId, string>,
   },
+  /** After the number of objects shown, top left. */
+  objectCount: "Objects",
+  info: {
+    label: "Object Info",
+    close: "Unpin",
+    planet: "Planet",
+    labels: {
+      category: "Category",
+      diameter: "Diameter",
+      distance: "Distance from Sun",
+      velocity: "Velocity",
+      period: "Period",
+    },
+    units: { m: "m", km: "km", au: "AU", kms: "km/s", years: "yr", days: "days" },
+  },
   legend: {
     velocity: {
       title: "Orbital Velocity",
