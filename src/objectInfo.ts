@@ -53,9 +53,11 @@ export function describeObject(object: PickedObject, data: OrbitData, bodies: Fl
   const { orbits, meta, family } = data;
   const { r, speed, period } = orbitState(orbits, object.index, days);
   const name = meta.names[object.index];
+  const designation = meta.designations[object.index];
+  const category = meta.families[family[object.index]!] ?? "";
   return {
-    title: name || formatDesignation(meta.designations[object.index] ?? ""),
-    category: meta.families[family[object.index]!] ?? "",
+    title: name || (designation ? formatDesignation(designation) : category),
+    category,
     diameterKm: 10 ** orbits[object.index * FLOATS_PER_ORBIT + 9]!,
     distanceAu: r,
     speedKms: speed,

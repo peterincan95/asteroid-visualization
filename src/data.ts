@@ -79,16 +79,23 @@ export function writeOrbit(orbits: Float32Array, index: number, el: Elements) {
 
 export async function loadOrbits(): Promise<OrbitData> {
   const base = `${import.meta.env.BASE_URL}data/`;
+  // The data files keep their names across releases while the code's names change, so a
+  // browser could pair new code with cached old data. "no-cache" keeps the cached copy but
+  // checks it with the server first (a small 304 when unchanged).
   const [meta, buffer] = await Promise.all([
-    fetch(`${base}asteroids.json`).then((response) => {
+    fetch(`${base}asteroids.json`, { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw new Error(`asteroids.json: ${response.status}`);
       return response.json() as Promise<Meta>;
     }),
-    fetch(`${base}asteroids.bin`).then((response) => {
+    fetch(`${base}asteroids.bin`, { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw new Error(`asteroids.bin: ${response.status}`);
       return response.arrayBuffer();
     }),
   ]);
+
+  // Older exports had no names or designations; treat them as blank rather than failing.
+  meta.names ??= [];
+  meta.designations ??= [];
 
   const stride = meta.fields.length;
   const column = Object.fromEntries(REQUIRED_FIELDS.map((name) => [name, meta.fields.indexOf(name)]));
