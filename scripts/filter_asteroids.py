@@ -11,7 +11,8 @@ albedo of that family.
 
 Writes two files for the web app:
     asteroids.bin   little-endian float32, FIELDS values per asteroid
-    asteroids.json  count, field order, reference epoch and family names
+    asteroids.json  count, field order, reference epoch, family names, labels,
+                    and each asteroid's name ("" if unnamed) and designation
 """
 
 import json
@@ -34,7 +35,7 @@ FIELDS = ["a", "e", "i", "om", "w", "ma", "epoch_days", "D", "family_index"]
 # Drop poorly determined orbits (JPL uncertainty parameter, 0 = best, 9 = worst).
 MAX_CONDITION_CODE = 5
 # How many of the largest named asteroids get labels in the app.
-LABEL_COUNT = 50
+LABEL_COUNT = 100
 
 # Minimum diameter in km per display family. 0 keeps everything that passes
 # the orbit-quality filter.
@@ -129,15 +130,20 @@ def main(src: Path, dst: Path) -> None:
     named = named[named["name"].notna() & (named["name"].astype(str).str.strip() != "")]
     largest = named.sort_values("D", ascending=False).head(LABEL_COUNT)
     labels = [{"index": int(index), "name": str(row["name"]).strip()} for index, row in largest.iterrows()]
+    # Every asteroid's name and designation (its number, or a provisional one), in file order.
+    clean = lambda column: [str(value).strip() if pd.notna(value) else "" for value in out[column]]
     meta = {
         "count": len(out),
         "fields": FIELDS,
         "referenceJd": REFERENCE_JD,
         "families": families,
         "labels": labels,
+        "names": clean("name"),
+        "designations": clean("pdes"),
     }
     with open(dst / "asteroids.json", "w", encoding="utf-8") as f:
-        json.dump(meta, f, indent=2)
+        # Compact: the per-asteroid name and designation lists make up most of the file.
+        json.dump(meta, f, ensure_ascii=False, separators=(",", ":"))
 
     summary = pd.DataFrame({
         "min_D_km": pd.Series(MIN_DIAMETER_KM),

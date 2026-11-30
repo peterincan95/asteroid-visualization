@@ -6,6 +6,10 @@ export interface Meta {
   families: string[];
   /** The largest named asteroids, to label: index into the orbits, and name. */
   labels: { index: number; name: string }[];
+  /** Each asteroid's name, "" if it has none, in orbit order. */
+  names: string[];
+  /** Each asteroid's designation: its number, or a provisional one like "2004 MN4". */
+  designations: string[];
 }
 
 /**
