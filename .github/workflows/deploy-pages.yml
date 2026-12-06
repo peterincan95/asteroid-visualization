@@ -17,12 +17,14 @@ concurrency:
   group: pages
   cancel-in-progress: false
 
+# Build and deploy are separate jobs. The deploy job starts a few seconds after the
+# upload, by which time GitHub lists the new artifact (looking it up straight after
+# uploading sometimes found none). And if the deploy fails, "Re-run failed jobs"
+# deploys the same artifact again instead of uploading a second one, which
+# deploy-pages refuses.
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
 
@@ -41,5 +43,12 @@ jobs:
         with:
           path: dist
 
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
