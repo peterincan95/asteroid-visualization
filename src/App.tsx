@@ -2,7 +2,17 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { COPY } from "./copy";
 import { loadOrbits, type OrbitData } from "./data";
 import { DEFAULT_EFFECTS, loadEffectsOn, NO_EFFECTS, saveEffectsOn } from "./effects";
-import { HudPainter, isPlayerAnimated, paintCount, paintFilters, paintInfo, paintLegend, paintPlayer } from "./hudPainter";
+import { Credits } from "./Credits";
+import {
+  HudPainter,
+  isPlayerAnimated,
+  paintCount,
+  paintCredits,
+  paintFilters,
+  paintInfo,
+  paintLegend,
+  paintPlayer,
+} from "./hudPainter";
 import { InfoPanel } from "./InfoPanel";
 import { describeObject } from "./objectInfo";
 import { ObjectPicker } from "./objectPicker";
@@ -45,6 +55,7 @@ function Visualization({ data }: { data: OrbitData }) {
   const legendRef = useRef<HTMLElement>(null);
   const infoRef = useRef<HTMLElement>(null);
   const countRef = useRef<HTMLDivElement>(null);
+  const creditsRef = useRef<HTMLElement>(null);
   // The body under the pointer, and the one clicked, whose info stays pinned.
   const [hovered, setHovered] = useState<PickedObject | null>(null);
   const [picked, setPicked] = useState<PickedObject | null>(null);
@@ -94,10 +105,13 @@ function Visualization({ data }: { data: OrbitData }) {
       new HudPainter(legendRef.current!, canvas, paintLegend, (source, rect) => renderer.setOverlay(2, source, rect)),
       new HudPainter(infoRef.current!, canvas, paintInfo, (source, rect) => renderer.setOverlay(3, source, rect)),
       new HudPainter(countRef.current!, canvas, paintCount, (source, rect) => renderer.setOverlay(4, source, rect)),
+      new HudPainter(creditsRef.current!, canvas, paintCredits, (source, rect) => renderer.setOverlay(5, source, rect)),
     ];
     // Pointer input reaches the panels where they appear, through the curvature.
-    const panelPointer = new PanelPointer(canvas, [playerRef.current!, filtersRef.current!, infoRef.current!], (x, y) =>
-      renderer.sourcePoint(x, y),
+    const panelPointer = new PanelPointer(
+      canvas,
+      [playerRef.current!, filtersRef.current!, infoRef.current!, creditsRef.current!],
+      (x, y) => renderer.sourcePoint(x, y),
     );
     // Hovering a body shows its info; clicking pins it, and clicking empty space unpins.
     const picker = new ObjectPicker(
@@ -276,6 +290,7 @@ function Visualization({ data }: { data: OrbitData }) {
         isPainted={isPainted}
         ref={playerRef}
       />
+      <Credits isPainted={isPainted} ref={creditsRef} />
     </main>
   );
 }

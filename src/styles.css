@@ -14,6 +14,8 @@
     0 8px 28px rgb(0 0 0 / 45%);
   --radius: 999px;
   --inset: 20px;
+  /* Height of the credits, bottom right, plus a gap: the info panel sits above them. */
+  --credits-room: 38px;
   /* Retro display look for the player: frosty white on a dark glass panel. */
   --hud: #e8f2fa;
   --hud-dim: rgb(232 242 250 / 42%);
@@ -521,7 +523,55 @@ body,
   outline-offset: 2px;
 }
 
-/* Where the panel would run into the player, it sits above it instead. */
+/* ---- Credits, below the info panel ---- */
+
+.credits {
+  position: absolute;
+  right: var(--inset);
+  bottom: var(--inset);
+  text-align: right;
+  max-width: calc(100% - var(--inset) * 2);
+  color: var(--hud);
+  font-family: var(--hud-font);
+  font-size: 10px;
+  line-height: 14px;
+  letter-spacing: 0.03em;
+  user-select: none;
+}
+
+.credits-line {
+  margin: 0;
+}
+
+/* Each piece stays on one line (it's painted as one run of text); a long line wraps
+   between them. */
+.credits-text,
+.credits-link {
+  display: inline-block;
+  white-space: pre;
+}
+
+.credits-text {
+  opacity: 0.6;
+}
+
+.credits-link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  opacity: 0.85;
+}
+
+.credits-link:hover,
+.credits-link[data-hover] {
+  opacity: 1;
+}
+
+.credits-link:focus-visible {
+  outline: 1px solid var(--hud);
+  outline-offset: 2px;
+}
+
 /* ---- Object count, above the legend ---- */
 
 .object-count {
@@ -644,7 +694,7 @@ body,
 .info {
   position: absolute;
   right: var(--inset);
-  bottom: var(--inset);
+  bottom: calc(var(--inset) + var(--credits-room));
   width: 250px;
   max-width: calc(100% - var(--inset) * 2);
   padding: 10px 14px 12px;
@@ -731,12 +781,22 @@ body,
   white-space: nowrap;
 }
 
-@media (max-width: 1100px) {
+/* Where the bottom corners would run into the player, they sit above it instead. The
+   credits are the widest thing there, so they set the width. */
+@media (max-width: 1200px) {
   .info {
-    bottom: calc(var(--inset) + 72px);
+    bottom: calc(var(--inset) + 72px + var(--credits-room));
   }
 
-  .filters {
+  .filters,
+  .credits {
     bottom: calc(var(--inset) + 72px);
+  }
+}
+
+/* Too narrow for the filter panel beside the credits: it sits above them too. */
+@media (max-width: 640px) {
+  .filters {
+    bottom: calc(var(--inset) + 72px + var(--credits-room));
   }
 }
