@@ -2,8 +2,10 @@ import { MAX_ZOOM, PLOT_FILL, type Camera } from "./renderer";
 
 export const HOME: Camera = { zoom: 1, x: 0, y: 0 };
 // The camera's center stays within this distance of the Sun, in plot units (edge = 1).
-// The limit opens up gradually from the home zoom, reaching it at FULL_PAN_ZOOM, so zooming
-// out glides back to the Sun instead of snapping there.
+// At the home zoom it can still move HOME_CENTER_DISTANCE, so a drag pans from the start
+// and shows that the plot can be moved. The limit opens up gradually from there, reaching
+// MAX_CENTER_DISTANCE at FULL_PAN_ZOOM, so zooming out glides back toward the Sun.
+const HOME_CENTER_DISTANCE = 0.35;
 const MAX_CENTER_DISTANCE = 1.1;
 const FULL_PAN_ZOOM = 1.5;
 // Zoom change (natural log) per pixel of wheel movement. Trackpad pinches report far smaller steps.
@@ -93,7 +95,8 @@ export class PanZoom {
   private set(camera: Camera) {
     const zoom = clamp(camera.zoom, HOME.zoom, MAX_ZOOM);
     let { x, y } = camera;
-    const limit = MAX_CENTER_DISTANCE * clamp((zoom - HOME.zoom) / (FULL_PAN_ZOOM - HOME.zoom), 0, 1);
+    const opening = clamp((zoom - HOME.zoom) / (FULL_PAN_ZOOM - HOME.zoom), 0, 1);
+    const limit = HOME_CENTER_DISTANCE + (MAX_CENTER_DISTANCE - HOME_CENTER_DISTANCE) * opening;
     const distance = Math.hypot(x, y);
     const isClamped = distance > limit;
     if (isClamped) {

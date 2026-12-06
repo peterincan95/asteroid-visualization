@@ -12,10 +12,11 @@ const GROUP_COLORS = {
   mainBelt: "#b31e55",
   trojanHilda: "#10a36f",
   outer: "#6544ab",
+  comet: "#3f8cff",
   planet: "#f2eee6",
 };
 
-/** Asteroid families, by the names scripts/filter_asteroids.py gives them. */
+/** Asteroid families and comets, by the names scripts/filter_asteroids.py gives them. */
 export const FAMILY_COLORS: Record<string, string> = {
   // Inner solar system
   Atira: GROUP_COLORS.inner,
@@ -41,6 +42,8 @@ export const FAMILY_COLORS: Record<string, string> = {
   TNO: GROUP_COLORS.outer,
   // Unclassified orbits, mostly eccentric ones beyond Jupiter.
   Other: GROUP_COLORS.outer,
+
+  Comet: GROUP_COLORS.comet,
 };
 
 /** The legend's color groups, in order from the Sun outward, as family coloring shows them. */
@@ -50,6 +53,7 @@ export const LEGEND_GROUPS = [
   { id: "hilda", color: FAMILY_COLORS.Hilda! },
   { id: "trojan", color: FAMILY_COLORS.Trojan! },
   { id: "outer", color: GROUP_COLORS.outer },
+  { id: "comet", color: GROUP_COLORS.comet },
 ] as const;
 
 export type LegendGroupId = (typeof LEGEND_GROUPS)[number]["id"];

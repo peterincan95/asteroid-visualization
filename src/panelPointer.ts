@@ -18,11 +18,14 @@ interface Drag {
   offset: number;
 }
 
-/** A button being pressed. */
+/** A button or link being pressed. */
 interface Press {
   pointerId: number;
-  button: HTMLButtonElement;
+  button: HTMLButtonElement | HTMLAnchorElement;
 }
+
+const isPressable = (element: HTMLElement | null): element is Press["button"] =>
+  element instanceof HTMLButtonElement || element instanceof HTMLAnchorElement;
 
 // Extra room around a slider thumb that still grabs it, in CSS pixels.
 const THUMB_SLOP = 4;
@@ -87,10 +90,13 @@ export class PanelPointer {
     return this.panels.find((panel) => panel.classList.contains("is-painted") && contains(panel.getBoundingClientRect(), point));
   }
 
-  /** The button or slider under a point in a panel. */
+  /** The button, link or slider under a point in a panel. */
   private controlAt(panel: HTMLElement, point: Point): HTMLElement | null {
     for (const button of panel.querySelectorAll("button")) {
       if (!button.disabled && contains(button.getBoundingClientRect(), point)) return button;
+    }
+    for (const link of panel.querySelectorAll("a[href]")) {
+      if (contains(link.getBoundingClientRect(), point)) return link as HTMLAnchorElement;
     }
     for (const range of panel.querySelectorAll<HTMLElement>(".filter-range")) {
       if (contains(range.getBoundingClientRect(), point)) return range;
@@ -128,7 +134,7 @@ export class PanelPointer {
   private hover(point: Point) {
     const panel = this.panelAt(point);
     const control = panel ? this.controlAt(panel, point) : null;
-    this.setHovered(control instanceof HTMLButtonElement ? control : null);
+    this.setHovered(isPressable(control) ? control : null);
     this.plot.style.cursor = this.drag || control ? "pointer" : panel ? "default" : "";
   }
 
@@ -146,7 +152,7 @@ export class PanelPointer {
     event.preventDefault();
     if (event.button !== 0) return;
     const control = this.controlAt(panel, point);
-    if (control instanceof HTMLButtonElement) {
+    if (isPressable(control)) {
       this.press = { pointerId: event.pointerId, button: control };
       control.setAttribute(ACTIVE, "");
     } else if (control) {

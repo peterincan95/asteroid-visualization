@@ -150,8 +150,10 @@ const TRAIL_BELT_AU = 2.7;
 const TRAIL_DAYS_POWER = 0.9;
 const TRAIL_MIN_DAYS = 10;
 const TRAIL_MAX_DAYS = 730;
-// Vertices along each trail.
+// Vertices along each trail at the home zoom. Zoomed in, trails cover more of the screen,
+// so they get more: TRAIL_SAMPLES times the square root of the zoom, up to TRAIL_MAX_SAMPLES.
 const TRAIL_SAMPLES = 24;
+const TRAIL_MAX_SAMPLES = 64;
 // A trail's width as a share of its asteroid's width.
 const TRAIL_WIDTH_SHARE = 0.5;
 // Brightness of a trail at its head, before toning.
@@ -243,8 +245,8 @@ export const sameObject = (a: PickedObject | null, b: PickedObject | null) =>
 
 // ---- UI overlays -------------------------------------------------------------------
 // How many painted UI panels can be drawn into the display (the player, the filters,
-// the legend, the object info, the object count).
-export const OVERLAY_COUNT = 5;
+// the legend, the object info, the object count, the credits).
+export const OVERLAY_COUNT = 6;
 
 // ---- Screen effects ----------------------------------------------------------------
 // Each effect's strength (0 to 1) comes from the effects menu; these set what full
@@ -339,24 +341,33 @@ float eccentricAnomaly(float t) {
   float e = a_orbit.y;
   float M = mod(a_orbit.z + a_orbit.w * (t - a_extra.x), TAU);
   float E = e < 0.8 ? M + e * sin(M) : PI;
+  // Newton's method, stopping once converged: a few steps for most orbits, all 12 only
+  // for the most eccentric.
   for (int step = 0; step < 12; step += 1) {
-    E -= (E - e * sin(E) - M) / (1.0 - e * cos(E));
+    float change = (E - e * sin(E) - M) / (1.0 - e * cos(E));
+    E -= change;
+    if (abs(change) < 1e-6) break;
   }
   return E;
 }
-// Heliocentric position at day t in AU, flattened onto the ecliptic.
-vec2 heliocentric(float t) {
+// Heliocentric position at eccentric anomaly E in AU, flattened onto the ecliptic.
+vec2 heliocentricAtAnomaly(float E) {
   float a = a_orbit.x;
   float e = a_orbit.y;
-  float E = eccentricAnomaly(t);
   vec2 orbital = vec2(a * (cos(E) - e), a * sqrt(1.0 - e * e) * sin(E));
   return orbital.x * a_frame.xy + orbital.y * a_frame.zw;
 }
-// Heliocentric position at day t, put on the plot's log scale.
-vec2 plotPosition(float t) {
-  vec2 position = heliocentric(t);
+// A heliocentric position put on the plot's log scale.
+vec2 toPlot(vec2 position) {
   float r = max(length(position), 1e-6);
   return position * (log(1.0 + r / R0) * INV_LOG_EDGE / r);
+}
+vec2 plotPositionAtAnomaly(float E) {
+  return toPlot(heliocentricAtAnomaly(E));
+}
+// Position on the plot at day t.
+vec2 plotPosition(float t) {
+  return plotPositionAtAnomaly(eccentricAnomaly(t));
 }
 // Width in device pixels, growing with the log of diameter.
 float pointSize() {
@@ -364,11 +375,12 @@ float pointSize() {
   return min(size * u_sizeScale, u_maxSize);
 }
 // Speed in km/s at day t, from vis-viva: v^2 = GM (2/r - 1/a), with GM = n^2 a^3.
-float speedAt(float t) {
+// Takes the eccentric anomaly at that day, to share one Kepler solve with the position.
+float speedAtAnomaly(float E) {
   float a = a_orbit.x;
   float n = a_orbit.w;
   // The true distance from the Sun (not the flattened one), kept off zero.
-  float r = max(a * (1.0 - a_orbit.y * cos(eccentricAnomaly(t))), 1e-4);
+  float r = max(a * (1.0 - a_orbit.y * cos(E)), 1e-4);
   return n * sqrt(max(a * a * a * 2.0 / r - a * a, 0.0)) * ${AU_PER_DAY_KMS.toFixed(4)};
 }
 // The color of a blackbody at some temperature, brightest channel at 1. After Tanner
@@ -390,8 +402,8 @@ vec3 blackbody(float kelvin) {
 }
 // A body's current speed as a blackbody color and brightness: fast bodies burn bright
 // blue-white, slow ones glow a dull red.
-vec4 velocityChannels() {
-  float speed = speedAt(u_time);
+vec4 velocityChannels(float E) {
+  float speed = speedAtAnomaly(E);
   float share = clamp(
     log(speed / ${VELOCITY_RANGE_KMS[0].toFixed(3)}) / ${Math.log(VELOCITY_RANGE_KMS[1] / VELOCITY_RANGE_KMS[0]).toFixed(6)},
     0.0,
@@ -404,9 +416,10 @@ vec4 velocityChannels() {
 }
 // Brightness times color in rgb, and brightness alone in alpha, so overlapping bodies
 // add up to a mix of their colors weighted by brightness.
-vec4 channels() {
+// E is the body's eccentric anomaly now.
+vec4 channels(float E) {
   if (u_useChannels > 0.5) return u_channels;
-  if (u_useVelocity > 0.5) return velocityChannels();
+  if (u_useVelocity > 0.5) return velocityChannels(E);
   int index = clamp(int(a_extra.z + 0.5), 0, ${MAX_COLORS - 1});
   return vec4(u_colors[index], 1.0);
 }`;
@@ -425,12 +438,13 @@ void main() {
     return;
   }
   float size = pointSize();
+  float anomaly = eccentricAnomaly(u_time);
   v_size = size;
   v_light = pow(u_lightSize / size, u_lightSpread);
-  v_channels = channels();
+  v_channels = channels(anomaly);
   // A pixel wider than the point, so pixels it only partly covers are drawn too.
   gl_PointSize = ceil(size) + 1.0;
-  gl_Position = vec4(plotPosition(u_time) * u_scale + u_offset, 0.0, 1.0);
+  gl_Position = vec4(plotPositionAtAnomaly(anomaly) * u_scale + u_offset, 0.0, 1.0);
 }`;
 
 const POINT_FRAGMENT = `#version 300 es
@@ -463,6 +477,11 @@ void main() {
 // A strip of quads along each body's orbit, one instance per body: trails running back
 // in time from the body, or (with u_spanDays below 0) a whole orbit as a ring. Each
 // vertex is pushed sideways from the orbit by half the strip's width in pixels.
+//
+// Vertices are spaced evenly in eccentric anomaly rather than in time, which spaces them
+// about evenly along the path: a body on an eccentric orbit races through perihelion, so
+// even steps in time leave long straight segments there. It also saves solving Kepler's
+// equation at every vertex, since a position follows directly from its anomaly.
 const STRIP_VERTEX = `#version 300 es
 ${ORBIT_GLSL}
 uniform vec2 u_viewport;
@@ -496,12 +515,21 @@ void main() {
     ${TRAIL_MIN_DAYS.toFixed(3)},
     ${TRAIL_MAX_DAYS.toFixed(3)}
   );
-  float span = u_spanDays > 0.0 ? trailDays : TAU / a_orbit.w;
-  float spacing = span / (u_samples - 1.0);
-  float share = index / (u_samples - 1.0);
-  float t = u_time - share * span;
-  vec2 here = toPixels(plotPosition(t));
-  vec2 tangent = toPixels(plotPosition(t + spacing * 0.5)) - toPixels(plotPosition(t - spacing * 0.5));
+  float e = a_orbit.y;
+  float n = a_orbit.w;
+  float period = TAU / n;
+  float span = u_spanDays > 0.0 ? min(trailDays, period) : period;
+  // The anomaly at the body and at the strip's far end, unwrapped to run back from it.
+  float headAnomaly = eccentricAnomaly(u_time);
+  float tailAnomaly = span >= period ? headAnomaly - TAU : eccentricAnomaly(u_time - span);
+  if (tailAnomaly > headAnomaly) tailAnomaly -= TAU;
+  float step = (headAnomaly - tailAnomaly) / (u_samples - 1.0);
+  float anomaly = headAnomaly - index * step;
+  // How far back in time this vertex is, as a share of the span, from Kepler's equation.
+  float headMean = headAnomaly - e * sin(headAnomaly);
+  float share = clamp((headMean - (anomaly - e * sin(anomaly))) / (n * span), 0.0, 1.0);
+  vec2 here = toPixels(plotPositionAtAnomaly(anomaly));
+  vec2 tangent = toPixels(plotPositionAtAnomaly(anomaly + step * 0.5)) - toPixels(plotPositionAtAnomaly(anomaly - step * 0.5));
   float tangentLength = length(tangent);
   vec2 normal = tangentLength > 1e-5 ? vec2(-tangent.y, tangent.x) / tangentLength : vec2(0.0, 1.0);
   float width = u_fixedWidth > 0.0 ? u_fixedWidth : pointSize() * u_widthShare;
@@ -512,9 +540,9 @@ void main() {
   // Half a pixel of margin each side for smooth edges.
   v_across = side * (v_halfWidth + 0.5);
   v_fade = u_fadePower > 0.0 ? pow(1.0 - share, u_fadePower) : 1.0;
-  v_headDistance = distance(here, toPixels(plotPosition(u_time)));
+  v_headDistance = distance(here, toPixels(plotPositionAtAnomaly(headAnomaly)));
   v_headRadius = pointSize() * 0.5;
-  v_channels = channels();
+  v_channels = channels(headAnomaly);
   vec2 pixel = here + normal * v_across;
   gl_Position = vec4(pixel / u_viewport * 2.0 - 1.0, 0.0, 1.0);
 }`;
@@ -1496,7 +1524,7 @@ export class OrbitRenderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, targets.trails.framebuffer);
     gl.clear(gl.COLOR_BUFFER_BIT);
     const trail = {
-      samples: TRAIL_SAMPLES,
+      samples: Math.round(Math.min(TRAIL_SAMPLES * Math.sqrt(this.camera.zoom), TRAIL_MAX_SAMPLES)),
       spanDays: 1,
       fadePower: TRAIL_FADE_POWER,
       widthShare: TRAIL_WIDTH_SHARE,

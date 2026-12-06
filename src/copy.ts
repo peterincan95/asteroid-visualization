@@ -43,6 +43,24 @@ export const COPY = {
   },
   /** After the number of objects shown, top left. */
   objectCount: "Objects",
+  /** Bottom right: each line is text before its link, the link, and text after it. */
+  credits: {
+    label: "Credits",
+    lines: [
+      {
+        before: "Data: ",
+        link: "JPL Small-Body Database",
+        after: ", NASA/JPL-Caltech",
+        href: "https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/",
+      },
+      {
+        before: "Design and method inspired by ",
+        link: "Eleanor Lutz’s Atlas of Space",
+        after: "",
+        href: "https://github.com/eleanorlutz/asteroids_atlas_of_space",
+      },
+    ],
+  },
   info: {
     label: "Object Info",
     close: "Unpin",
@@ -69,6 +87,7 @@ export const COPY = {
         hilda: "Hildas",
         trojan: "Jupiter Trojans",
         outer: "Outer Solar System",
+        comet: "Comets",
       } satisfies Record<LegendGroupId, string>,
     },
   },

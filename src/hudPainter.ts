@@ -410,3 +410,16 @@ export function paintCount(kit: PaintKit) {
   each(".object-count-number", (element, r) => text(element, r, true));
   each(".object-count-label", (element, r) => text(element, r, true));
 }
+
+/** The credits: plain text and underlined links, with no panel behind them. */
+export function paintCredits(kit: PaintKit) {
+  const { ctx, each, text, focusRing } = kit;
+  each(".credits-text", (element, r) => text(element, r, false));
+  each(".credits-link", (element, r) => {
+    text(element, r, false);
+    // text() left the link's color and opacity set; the underline is fainter still.
+    ctx.globalAlpha *= 0.6;
+    ctx.fillRect(r.left, r.bottom - 1, r.width, 1);
+    if (element.matches(":focus-visible")) focusRing(r, 2);
+  });
+}
