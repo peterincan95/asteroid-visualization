@@ -12,6 +12,9 @@ export function Credits({ isPainted, ref }: Props) {
   const { credits } = COPY;
   return (
     <footer ref={ref} className={`credits ${isPainted ? "is-painted" : ""}`} aria-label={credits.label}>
+      <p className="credits-line">
+        <span className="credits-text">{credits.author}</span>
+      </p>
       {credits.lines.map((line) => (
         <p key={line.href} className="credits-line">
           {line.before && <span className="credits-text">{line.before}</span>}

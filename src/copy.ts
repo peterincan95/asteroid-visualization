@@ -46,6 +46,7 @@ export const COPY = {
   /** Bottom right: each line is text before its link, the link, and text after it. */
   credits: {
     label: "Credits",
+    author: "Peter Atwood, 2026",
     lines: [
       {
         before: "Data: ",
