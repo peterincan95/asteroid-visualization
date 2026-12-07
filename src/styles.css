@@ -15,7 +15,7 @@
   --radius: 999px;
   --inset: 20px;
   /* Height of the credits, bottom right, plus a gap: the info panel sits above them. */
-  --credits-room: 38px;
+  --credits-room: 52px;
   /* Retro display look for the player: frosty white on a dark glass panel. */
   --hud: #e8f2fa;
   --hud-dim: rgb(232 242 250 / 42%);
